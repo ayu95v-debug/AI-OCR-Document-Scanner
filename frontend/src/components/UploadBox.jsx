@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useDropzone } from "react-dropzone";
 import {
   FaCloudUploadAlt,
@@ -14,12 +14,21 @@ function UploadBox() {
   const [preview, setPreview] = useState("");
   const [text, setText] = useState("");
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    return () => {
+      if (preview) URL.revokeObjectURL(preview);
+    };
+  }, [preview]);
 
   const onDrop = (acceptedFiles) => {
     if (!acceptedFiles.length) return;
 
     const selected = acceptedFiles[0];
 
+    setError("");
+    setText("");
     setFile(selected);
 
     if (selected.type.startsWith("image")) {
@@ -29,9 +38,19 @@ function UploadBox() {
     }
   };
 
+  const onDropRejected = () => {
+    setError("Choose a PNG, JPG, JPEG, or PDF document.");
+  };
+
   const { getRootProps, getInputProps } = useDropzone({
     onDrop,
+    onDropRejected,
     multiple: false,
+    accept: {
+      "image/png": [".png"],
+      "image/jpeg": [".jpg", ".jpeg"],
+      "application/pdf": [".pdf"],
+    },
   });
 
   const handleScan = async () => {
@@ -41,21 +60,27 @@ function UploadBox() {
     }
 
     setLoading(true);
-
+    setError("");
     try {
       const result = await scanDocument(file);
       setText(result.text);
     } catch (err) {
-      console.log(err);
-      alert("OCR Failed");
+      setError(
+        err.response?.data?.detail ||
+          "OCR failed. Check that the backend is running and try again.",
+      );
+    } finally {
+      setLoading(false);
     }
-
-    setLoading(false);
   };
 
-  const copyText = () => {
-    navigator.clipboard.writeText(text);
-    alert("Copied!");
+  const copyText = async () => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setError("");
+    } catch {
+      setError("Could not copy text. Check your browser clipboard permissions.");
+    }
   };
 
   const download = () => {
@@ -74,6 +99,7 @@ function UploadBox() {
     setFile(null);
     setPreview("");
     setText("");
+    setError("");
   };
 
   return (
@@ -103,6 +129,12 @@ function UploadBox() {
           </p>
         )}
       </div>
+
+      {error && (
+        <p role="alert" className="mt-4 text-center text-red-300">
+          {error}
+        </p>
+      )}
 
       {/* Main */}
 
@@ -158,7 +190,8 @@ function UploadBox() {
 
         <button
           onClick={handleScan}
-          className="bg-cyan-500 hover:bg-cyan-600 px-8 py-3 rounded-xl flex items-center gap-3"
+          disabled={!file || loading}
+          className="bg-cyan-500 hover:bg-cyan-600 disabled:opacity-50 disabled:cursor-not-allowed px-8 py-3 rounded-xl flex items-center gap-3"
         >
           <FaMagic />
           {loading ? "Scanning..." : "Scan Document"}
@@ -166,7 +199,8 @@ function UploadBox() {
 
         <button
           onClick={copyText}
-          className="bg-green-500 hover:bg-green-600 px-8 py-3 rounded-xl flex items-center gap-3"
+          disabled={!text}
+          className="bg-green-500 hover:bg-green-600 disabled:opacity-50 disabled:cursor-not-allowed px-8 py-3 rounded-xl flex items-center gap-3"
         >
           <FaCopy />
           Copy
@@ -174,7 +208,8 @@ function UploadBox() {
 
         <button
           onClick={download}
-          className="bg-orange-500 hover:bg-orange-600 px-8 py-3 rounded-xl flex items-center gap-3"
+          disabled={!text}
+          className="bg-orange-500 hover:bg-orange-600 disabled:opacity-50 disabled:cursor-not-allowed px-8 py-3 rounded-xl flex items-center gap-3"
         >
           <FaDownload />
           Download
